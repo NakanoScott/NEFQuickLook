@@ -1,4 +1,8 @@
-# NEFQuickLook — 老版本 macOS 专用超高速尼康 HE / HE★ RAW 快速查看插件
+# NEFQuickLook（Pre-release）— 老版本 macOS 专用超高速尼康 HE / HE★ RAW 快速查看插件
+
+![Status: Pre-release](https://img.shields.io/badge/status-Pre--release-orange) ![Platform: Legacy macOS 13–15](https://img.shields.io/badge/macOS-13%E2%80%9315%20%E8%80%81%E7%89%88%E6%9C%AC%E4%B8%93%E7%94%A8-blue) ![Arch: Universal arm64 + x86_64](https://img.shields.io/badge/arch-Universal%20(arm64%20%2B%20x86__64)-lightgrey)
+
+> 当前项目处于 **Pre-release（预发布）** 阶段，采用本地 ad-hoc 签名（暂未购置付费 Apple Developer ID 签名与公证），提供 **预编译 `.dmg` 直接下载** 与 **本地 3 秒源码编译** 两种安装方式。
 
 > [!WARNING]
 > **仅供老版本 macOS 使用（新版 macOS 请勿安装）**
@@ -32,9 +36,25 @@
 
 ---
 
-## 快速构建与安装
+## 下载与安装
 
-无需安装完整版 Xcode，仅需 macOS Command Line Tools 即可 3 秒编译：
+### 方式一：直接下载预编译 `.dmg`（免编译，适合普通用户）
+
+可以从 [GitHub Releases（Pre-release）](https://github.com/NakanoScott/NEFQuickLook/releases) 直接下载 Universal Binary 通用安装包（兼容 Apple Silicon 与 Intel）：
+
+1. 打开 `NEFQuickLook-v1.6.0-macOS-Universal.dmg`，将 `NEFQuickLook.app` 拖入 **Applications（应用程序）** 文件夹。
+2. **清除系统隔离属性（关键一步）**：
+   - 由于当前预发布版使用本地 ad-hoc 签名，尚未经过 Apple Developer ID 公证，通过浏览器下载的 `.dmg` 会被 macOS Gatekeeper 标记 `com.apple.quarantine` 隔离属性。
+   - 相比普通独立应用，macOS 对包含 Quick Look `.appex` 系统扩展的应用校验更严格——**若不解除隔离属性，Apple Silicon 机型会提示「已损坏，无法打开」，或系统 `PlugInKit` 会静默拒绝加载预览扩展**。
+   - 请在「终端」执行以下一行命令解除隔离：
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/NEFQuickLook.app
+     ```
+3. 打开 `/Applications/NEFQuickLook.app`（默认静默驻留在右上角菜单栏），点击右上角菜单栏图标 → **「一键接管 .NEF」**，然后按下方步骤在系统设置中确认勾选扩展。
+
+### 方式二：从源码本地 3 秒编译（无需完整版 Xcode，无 Gatekeeper 隔离问题）
+
+如果你希望自行从源码构建、跳过网络下载的 `quarantine` 隔离限制，只需系统自带的 macOS Command Line Tools 即可 3 秒编译并自动完成注册：
 
 ```bash
 # 1. 编译通用版 NEFQuickLook.app 并运行完整自动化测试与测速
