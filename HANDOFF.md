@@ -92,6 +92,14 @@
 - **原因**：在 macOS 15 Sequoia 上，无 Apple Team ID 的本地 ad-hoc 签名应用一旦访问 `~/Library/Group Containers/group.*` 会触发系统 TCC `App Group Container` 模态弹窗甚至阻塞挂起。
 - **已修位置**：`Extensions/Common/Extension.entitlements` 改用 `com.apple.security.temporary-exception.shared-preference.read-only = ["app.nefquicklook"]`，配合 `Extensions/Common/NEFPrefs.{h,m}` 通过 `CFPreferences` 直接同步宿主 App 自身偏好域——零 TCC 弹窗、零额外磁盘目录、对 ad-hoc 与 Developer ID 签名均 100% 有效。
 
+### 坑 9：实机尼康 EXPEED 7（Z8/Z9 等）HE / HE★ 文件不含 MakerNote `0x0093`
+- **原因**：在实拍尼康 Z8（Ver.03.10）HE★ `.NEF` 中，相机省略了 MakerNote 标签 `0x0093`，仅在主 RAW SubIFD 写入 `Compression = 34713`，并在 `raw_offset` 开头写入 intoPIX TicoRAW（JPEG XS）码流头（`FF 10 FF 50 ... CONTACT_INTOPIX_` + `FF 12` PIH 码率头，HE★ 恒定 ~5.0 bpp，HE 恒定 ~3.4 bpp）。
+- **已修位置**：`Core/nef_parser.c` 新增 `probe_ticoraw_he_compression()`，当 `0x0093 == 0` 且 `raw_compression == 34713/34892` 时仅额外 `pread()` 64 字节即可 100% 准确区分 `HE★ (14)`、`HE (13)` 与传统无损 `NEF`。
+
+### 坑 10：`NSWindowStyleMaskFullSizeContentView` 下晚设 `contentView` 会把红绿灯三键盖住
+- **原因**：在设置 `titleVisibility` / `titlebarAppearsTransparent` 或调用 `[window center]` 之后再替换 `window.contentView` 并设 `wantsLayer = YES` + 不透明 `layer.backgroundColor`，AppKit 会先创建 `NSTitlebarContainerView`，再把新的 `contentView` 插到它**上方**，导致左上角 macOS 红绿灯三键在深浅色模式下全部被不透明背景层遮盖。
+- **已修位置**：`HostApp/main.m` 中先完成 `self.window.contentView = self.canvasView`（且保持 `canvasView` 透明由 `window.backgroundColor` 涂底），再设置 `titleVisibility` / `titlebarAppearsTransparent` / `center`，并同步支持 `⌘W` 关闭窗口。
+
 ---
 
 ## 4. 接手开发与验收标准流程

@@ -49,6 +49,7 @@ typedef struct {
 typedef struct {
     uint64_t file_size;
     uint64_t raw_offset;         /* Primary RAW sensor data offset (NewSubfileType == 0), 0 if unknown */
+    uint64_t raw_byte_count;     /* Primary RAW sensor data byte count (0x0117), 0 if unknown */
     uint16_t orientation;        /* Master TIFF IFD0 orientation (1..8), defaults to 1 */
     uint16_t nef_compression;    /* Nikon MakerNote tag 0x0093 (13=HE, 14=HE*, 3=Lossless, etc.) */
     uint16_t raw_compression;    /* Primary RAW SubIFD TIFF Compression tag (e.g. 34713, 34892) */

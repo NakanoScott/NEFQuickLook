@@ -186,7 +186,10 @@
     if (!self.window) return;
 
     self.window.backgroundColor = t.canvasBg;
-    self.canvasView.layer.backgroundColor = t.canvasBg.CGColor;
+    /* Keep contentView background transparent so CUIWindowFrameLayer paints behind NSTitlebarContainerView */
+    if (self.canvasView.layer) {
+        self.canvasView.layer.backgroundColor = [NSColor clearColor].CGColor;
+    }
 
     for (NEFBentoCardView *c in self.cards) c.theme = t;
     for (NSView *d in self.dividers) d.layer.backgroundColor = t.dividerColor.CGColor;
@@ -383,12 +386,16 @@
 
 - (void)showMainWindow:(id)sender {
     (void)sender;
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     if (!self.window) [self buildWindow];
     [self updateWindowAppearanceOverride];
     [self applyCurrentTheme];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self.window makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
+    if (@available(macOS 14.0, *)) {
+        [NSApp activate];
+    } else {
+        [NSApp activateIgnoringOtherApps:YES];
+    }
     [self startTelemetryTimerIfNeeded];
     [self refreshAllTelemetryAndStatus];
 }
@@ -408,6 +415,8 @@
     NSMenuItem *showItem = [[NSMenuItem alloc] initWithTitle:@"显示主窗口" action:@selector(showMainWindow:) keyEquivalent:@"1"];
     showItem.target = self;
     [appMenu addItem:showItem];
+    NSMenuItem *closeWinItem = [[NSMenuItem alloc] initWithTitle:@"关闭主窗口" action:@selector(performClose:) keyEquivalent:@"w"];
+    [appMenu addItem:closeWinItem];
     [appMenu addItem:[NSMenuItem separatorItem]];
     NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:@"退出 NEFQuickLook" action:@selector(onQuitClicked:) keyEquivalent:@"q"];
     quitItem.target = self;
@@ -483,14 +492,15 @@
                                                   defer:NO];
     self.window.delegate = self;
     self.window.title = @"NEFQuickLook";
-    self.window.titleVisibility = NSWindowTitleHidden;
-    self.window.titlebarAppearsTransparent = YES;
-    self.window.movableByWindowBackground = YES;
-    [self.window center];
 
+    /*
+     * Install contentView BEFORE configuring titleVisibility / titlebarAppearsTransparent /
+     * center(), otherwise AppKit creates NSTitlebarContainerView first and appends the new
+     * contentView ABOVE the traffic light buttons (covering them completely!).
+     */
     __weak typeof(self) weakSelf = self;
     self.canvasView = [[NEFCanvasView alloc] initWithFrame:rect];
-    self.canvasView.wantsLayer = YES;
+    self.canvasView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     self.canvasView.onEffectiveAppearanceChanged = ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (strongSelf && strongSelf.themeMode == NEFThemeModeSystem) {
@@ -498,20 +508,24 @@
         }
     };
     self.window.contentView = self.canvasView;
+    self.window.titleVisibility = NSWindowTitleHidden;
+    self.window.titlebarAppearsTransparent = YES;
+    self.window.movableByWindowBackground = YES;
+    [self.window center];
     NSView *canvas = self.canvasView;
 
     /* --- Unified Minimal Toolbar (y: 498..556) --- */
-    NSImageView *iconView = [[NSImageView alloc] initWithFrame:NSMakeRect(78, 514, 28, 28)];
+    NSImageView *iconView = [[NSImageView alloc] initWithFrame:NSMakeRect(78, 518, 26, 26)];
     iconView.image = [NSImage imageNamed:NSImageNameApplicationIcon];
     iconView.imageScaling = NSImageScaleProportionallyUpOrDown;
     [canvas addSubview:iconView];
 
     [canvas addSubview:[self makeLabel:@"NEFQuickLook"
                                   font:NEFProFont(15.0, NSFontWeightBold)
-                                 frame:NSMakeRect(114, 518, 120, 20)
+                                 frame:NSMakeRect(112, 521, 120, 20)
                                 bucket:self.primaryLabels]];
 
-    NEFBentoCardView *tagBox = [self makeCard:NSMakeRect(236, 518, 126, 20) radius:6.0 recessed:YES];
+    NEFBentoCardView *tagBox = [self makeCard:NSMakeRect(234, 521, 126, 20) radius:6.0 recessed:YES];
     [canvas addSubview:tagBox];
     self.brandTagLabel = [NSTextField labelWithString:@""];
     self.brandTagLabel.frame = NSMakeRect(0, 2, 126, 15);
@@ -522,11 +536,11 @@
                                                               style:NEFButtonStylePrimary
                                                              target:self
                                                              action:@selector(onTakeoverClicked:)
-                                                              frame:NSMakeRect(614, 514, 92, 28)];
+                                                              frame:NSMakeRect(614, 517, 92, 28)];
     [self.actionButtons addObject:takeoverBtn];
     [canvas addSubview:takeoverBtn];
 
-    self.settingsBtn = [[NEFSettingsIconButton alloc] initWithFrame:NSMakeRect(714, 514, 28, 28)];
+    self.settingsBtn = [[NEFSettingsIconButton alloc] initWithFrame:NSMakeRect(714, 517, 28, 28)];
     self.settingsBtn.target = self;
     self.settingsBtn.action = @selector(onToggleSettingsMenuClicked:);
     self.settingsBtn.toolTip = @"设置（主题 · 开机自启 · 扩展设置 · 刷新访达）";

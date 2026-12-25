@@ -1175,7 +1175,79 @@ static void testThumbnailMicroBadgeRenderingAndSizeGuard(void) {
     CGContextRelease(bigCtx);
     CGColorSpaceRelease(cs);
 
-    PASS("Restrained Obsidian Thumbnail Micro-Badge Rendering & <96px Size Guard");
+    /* 4. Real EXPEED 7 Z8/Z9 HE* & HE detection via intoPIX TicoRAW header (when MakerNote 0x0093 is absent!) */
+    for (int variant = 0; variant < 3; variant++) {
+        /* 0 = HE* (5.0 bpp TicoRAW), 1 = HE (3.4 bpp TicoRAW), 2 = Lossless (no TicoRAW header) */
+        NSData *jpg = makeTestJPEG(1200, 800, YES, 0);
+        NSMutableData *f = [NSMutableData data];
+        [f appendBytes:"II" length:2]; put16(f, 42, NO); put32(f, 8, NO);
+        put16(f, 2, NO);
+        putEntry(f, 0x0112, 3, 1, 1, NO);
+        size_t subPos = f.length + 8; putEntry(f, 0x014A, 4, 2, 0, NO);
+        put32(f, 0, NO);
+
+        size_t subArr = f.length;
+        patch32(f, subPos, (uint32_t)subArr, NO);
+        put32(f, 0, NO); put32(f, 0, NO);
+
+        /* SubIFD0: Preview JPEG */
+        patch32(f, subArr, (uint32_t)f.length, NO);
+        put16(f, 3, NO);
+        putEntry(f, 0x00FE, 4, 1, 1, NO);
+        size_t jpgOff = f.length + 8; putEntry(f, 0x0201, 4, 1, 0, NO);
+        putEntry(f, 0x0202, 4, 1, (uint32_t)jpg.length, NO);
+        put32(f, 0, NO);
+
+        /* SubIFD1: Primary RAW (8280x5520, Compression=34713, NO MakerNote 0x0093!) */
+        uint32_t rawBytes = (variant == 0) ? 28565504U : ((variant == 1) ? 19424880U : 52000000U);
+        patch32(f, subArr + 4, (uint32_t)f.length, NO);
+        put16(f, 6, NO);
+        putEntry(f, 0x00FE, 4, 1, 0, NO);
+        putEntry(f, 0x0100, 4, 1, 8280, NO);
+        putEntry(f, 0x0101, 4, 1, 5520, NO);
+        putEntry(f, 0x0103, 3, 1, 34713, NO);
+        size_t rawOffPos = f.length + 8; putEntry(f, 0x0111, 4, 1, 0, NO);
+        putEntry(f, 0x0117, 4, 1, rawBytes, NO);
+        put32(f, 0, NO);
+
+        patch32(f, jpgOff, (uint32_t)f.length, NO);
+        [f appendData:jpg];
+        while (f.length % 4) [f appendBytes:"" length:1];
+
+        patch32(f, rawOffPos, (uint32_t)f.length, NO);
+        if (variant == 0 || variant == 1) {
+            uint8_t ticoHdr[64] = {
+                0xFF, 0x10, 0xFF, 0x50, 0x00, 0x22,
+                'C','O','N','T','A','C','T','_','I','N','T','O','P','I','X','_',
+                0xEF, 0xC0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+                0xFF, 0x12, 0x00, 0x27,
+                (uint8_t)(rawBytes >> 24), (uint8_t)(rawBytes >> 16),
+                (uint8_t)(rawBytes >> 8),  (uint8_t)(rawBytes)
+            };
+            [f appendBytes:ticoHdr length:sizeof(ticoHdr)];
+        } else {
+            uint8_t losslessHdr[64] = { 0x01, 0x02, 0x03, 0x04 };
+            [f appendBytes:losslessHdr length:sizeof(losslessHdr)];
+        }
+
+        NSString *vp = [NSString stringWithFormat:@"/tmp/nef_tests/z8_expeed7_v%d.NEF", variant];
+        [f writeToFile:vp atomically:YES];
+        nef_metadata_t vm;
+        CHECK(nef_parse_file(vp.UTF8String, &vm) == 0, "EXPEED 7 variant %d parse failed", variant);
+        NEFBadgeKind bk = NEFBadgeKindForMetadata(&vm, NO, [NSURL fileURLWithPath:vp]);
+        if (variant == 0) {
+            CHECK(vm.nef_compression == 14 && bk == NEFBadgeKindHEStar,
+                  "EXPEED 7 5.0bpp TicoRAW must detect HE* (14), got comp=%u badge=%ld", vm.nef_compression, (long)bk);
+        } else if (variant == 1) {
+            CHECK(vm.nef_compression == 13 && bk == NEFBadgeKindHE,
+                  "EXPEED 7 3.4bpp TicoRAW must detect HE (13), got comp=%u badge=%ld", vm.nef_compression, (long)bk);
+        } else {
+            CHECK(vm.nef_compression == 0 && bk == NEFBadgeKindNEF,
+                  "Non-TicoRAW 34713 must stay NEF (0), got comp=%u badge=%ld", vm.nef_compression, (long)bk);
+        }
+    }
+
+    PASS("Restrained Obsidian Thumbnail Micro-Badge Rendering & EXPEED 7 TicoRAW HE/HE* Detection");
 }
 
 int main(void) {

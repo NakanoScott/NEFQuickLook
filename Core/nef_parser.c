@@ -1037,7 +1037,7 @@ static uint64_t parse_ifd(parser_ctx_t *ctx, uint64_t ifd_offset, uint64_t base_
     uint64_t jpeg_start = 0, jpeg_len = 0;
     bool has_jpeg_start = false, has_jpeg_len = false;
     uint64_t strip_off = 0, strip_len = 0;
-    uint64_t strip_first_off = 0;
+    uint64_t strip_first_off = 0, strip_first_len = 0;
     uint64_t strip_off_count = 0, strip_len_count = 0;
 
     uint64_t subifd_offsets[16];
@@ -1125,7 +1125,8 @@ static uint64_t parse_ifd(parser_ctx_t *ctx, uint64_t ifd_offset, uint64_t base_
                     break;
                 case TAG_STRIP_BYTE_COUNTS:
                     strip_len_count = e.count;
-                    if (e.count == 1) entry_read_u64_at(ctx, &e, be, 0, &strip_len);
+                    if (e.count >= 1) entry_read_u64_at(ctx, &e, be, 0, &strip_first_len);
+                    if (e.count == 1) strip_len = strip_first_len;
                     break;
                 case TAG_SUB_IFDS: {
                     uint64_t n = e.count < 16 ? e.count : 16;
@@ -1169,6 +1170,9 @@ static uint64_t parse_ifd(parser_ctx_t *ctx, uint64_t ifd_offset, uint64_t base_
             if (safe_add_u64(base_offset, strip_first_off, &roff)) {
                 ctx->meta->raw_offset = roff;
             }
+        }
+        if (strip_first_len > 0) {
+            ctx->meta->raw_byte_count = strip_first_len;
         }
     }
 
@@ -1250,6 +1254,60 @@ static void classify_nx_edited_candidates(nef_metadata_t *meta) {
             c->is_edited_preview = 1;
             continue;
         }
+    }
+}
+
+/*
+ * Real EXPEED 7 Nikon bodies (Z9 / Z8 / Z6III / Zf / Z50II / Z5II) omit MakerNote 0x0093
+ * for High Efficiency RAW and instead embed an intoPIX TicoRAW (JPEG XS) header starting
+ * with FF 10 FF 50 ... "CONTACT_INTOPIX_" at raw_offset, using CBR ~5.0 bpp for HE* (14)
+ * and ~3.3-3.5 bpp for HE (13). Probe just 64 bytes at raw_offset when 0x0093 is absent.
+ */
+static void probe_ticoraw_he_compression(int fd, nef_metadata_t *meta) {
+    if (!meta || meta->nef_compression != 0) return;
+    if (meta->raw_compression != 34713 && meta->raw_compression != 34892) return;
+    if (meta->raw_offset == 0 || meta->raw_offset > meta->file_size ||
+        meta->file_size - meta->raw_offset < 24) {
+        return;
+    }
+
+    uint8_t hdr[64];
+    size_t to_read = (meta->file_size - meta->raw_offset < sizeof(hdr))
+                     ? (size_t)(meta->file_size - meta->raw_offset)
+                     : sizeof(hdr);
+    ssize_t got = pread_exact(fd, hdr, to_read, meta->raw_offset);
+    meta->read_syscalls++;
+    if (got < 24) return;
+
+    /* Must start with JPEG XS / TicoRAW SOC (FF 10) + marker (FF 50) or CONTACT_INTOPIX signature */
+    bool is_soc = (hdr[0] == 0xFF && hdr[1] == 0x10 && hdr[2] == 0xFF);
+    bool has_intopix = false;
+    for (size_t i = 0; i + 15 <= (size_t)got; i++) {
+        if (memcmp(hdr + i, "CONTACT_INTOPIX", 15) == 0) {
+            has_intopix = true;
+            break;
+        }
+    }
+    if (!is_soc && !has_intopix) return;
+
+    /* Extract codestream byte budget (L_cod) from PIH marker (FF 12) if present, else raw_byte_count */
+    uint64_t cod_bytes = meta->raw_byte_count;
+    for (size_t i = 4; i + 8 <= (size_t)got; i++) {
+        if (hdr[i] == 0xFF && hdr[i + 1] == 0x12) {
+            uint32_t l_cod = rd32(hdr + i + 4, true);
+            if (l_cod > 0) {
+                cod_bytes = l_cod;
+            }
+            break;
+        }
+    }
+
+    uint64_t pixels = (uint64_t)meta->raw_width * (uint64_t)meta->raw_height;
+    if (pixels > 0 && cod_bytes > 0) {
+        double bpp = ((double)cod_bytes * 8.0) / (double)pixels;
+        meta->nef_compression = (bpp >= 4.2) ? 14 : 13; /* 14 = HE* (~5.0 bpp), 13 = HE (~3.4 bpp) */
+    } else {
+        meta->nef_compression = 14;
     }
 }
 
@@ -1340,6 +1398,7 @@ int nef_parse_fd(int fd, nef_metadata_t *out_meta) {
         out_meta->is_pixel_shift = 1;
     }
 
+    probe_ticoraw_he_compression(fd, out_meta);
     classify_nx_edited_candidates(out_meta);
     return 0;
 }
