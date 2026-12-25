@@ -1,0 +1,15 @@
+# Build artifacts & macOS bundles
+build/
+*.app/
+*.appex/
+*.zip
+*.dmg
+
+# macOS system files
+.DS_Store
+._*
+
+# Editors / temp files
+*.swp
+*~
+*.log
