@@ -15,6 +15,10 @@
 
 仅聚焦两项核心功能：**访达小图缩略图** + **空格大图预览**。宿主应用默认静默驻留右上角菜单栏（0.0% 后台 CPU），按需打开苹果工业风双主题仪表盘进行接管、测速与路由诊断。
 
+<p align="center">
+  <img src="docs/preview.png" alt="NEFQuickLook 主仪表盘与实机尼康 Z8 HE★ 诊断示例" width="760" />
+</p>
+
 ---
 
 ## 为什么比 Camera RawX 更快、更接近 macOS 原生体验？
