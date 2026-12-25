@@ -9,7 +9,7 @@
 >
 > 本项目专为**尚未内置原生尼康 HE / HE★ 等新型 RAW 快速查看支持的老版本 macOS**（如 macOS 13 Ventura – macOS 15 Sequoia，视具体系统版本与相机机型支持情况而定）打造。
 >
-> **较新版本的 macOS 已经自带原生的尼康 RAW 预览工具。在已具备原生预览支持的新版 macOS 上安装或启用本插件，可能会导致与系统原生预览引擎发生冲突（如路由冲突、缩略图或空格预览异常）。** 如果你的 macOS 已经可以原生预览你的尼康 RAW 文件，请直接使用系统自带预览，无需安装本插件；若已安装并出现冲突，请执行 `make uninstall` 彻底卸载。
+> **较新版本的 macOS 已经自带原生的尼康 RAW 预览工具。在已具备原生预览支持的新版 macOS 上安装或启用本插件，可能会导致与系统原生预览引擎发生冲突（如路由冲突、缩略图或空格预览异常）。** 如果你的 macOS 已经可以原生预览你的尼康 RAW 文件，请直接使用系统自带预览，无需安装本插件；若已安装并出现冲突，请下载 Releases 中的 `Uninstall-NEFQuickLook.command` 或执行 `make uninstall` 彻底卸载。
 
 专为老版本 macOS（macOS 13 Ventura – macOS 15 Sequoia 等缺乏原生 HE/HE★ RAW 预览支持的系统）打造的极简、极速尼康 `.NEF` / `.NEFX` / `.NRW`（Z9 / Z8 / Z6III / Zf / Z50II / Z5II 的 **HE**、**HE★**、**HLG 10-bit HEIF**、**NX Studio 编辑流**、**像素移位 `.NEFX`** 以及传统无损 NEF）访达预览插件。
 
@@ -108,11 +108,29 @@ qlmanage -r && qlmanage -r cache && killall Finder
 ├── HostApp/                       # 极简原生 AppKit 宿主应用（状态检测、一键配置、拖拽测速）
 ├── Tools/nef_inspect.m            # 命令行诊断与批量测速工具
 ├── Tests/test_nef_core.m          # 自动化测试套件（含 30MB Z8 HE★ 仿真、8 方向、Adobe RGB/P3、异常安全）
-├── scripts/                       # build.sh / install.sh / uninstall.sh / gen_icon.m
+├── scripts/                       # build.sh / install.sh / uninstall.sh / Uninstall-NEFQuickLook.command / gen_icon.m
 └── Makefile
 ```
 
 ## 卸载
+
+### 方式一：一键卸载脚本（推荐 `.dmg` 安装用户）
+
+在 [GitHub Releases](https://github.com/NakanoScott/NEFQuickLook/releases) 页面下载独立的 `Uninstall-NEFQuickLook.command` 一键卸载脚本：
+
+- **最省事用法（免改权限、免弹窗）**：下载后打开「终端」，直接执行：
+  ```bash
+  bash ~/Downloads/Uninstall-NEFQuickLook.command
+  ```
+- **双击运行用法**：如果希望在访达中直接双击运行，由于浏览器下载的 `.command` 脚本默认不带执行权限且会被 macOS 加上隔离属性，请先在终端放行一次再双击：
+  ```bash
+  xattr -d com.apple.quarantine ~/Downloads/Uninstall-NEFQuickLook.command
+  chmod +x ~/Downloads/Uninstall-NEFQuickLook.command
+  ```
+
+脚本会自动完成：退出应用 → 注销两个 Quick Look 扩展 → 删除 `/Applications/NEFQuickLook.app` → 清理偏好设置 → 清空系统缩略图缓存并刷新访达（运行前会有二次确认，也可附加 `--yes` 跳过确认）。
+
+### 方式二：源码目录命令行卸载
 
 ```bash
 make uninstall
